@@ -1,6 +1,6 @@
 # Sustema: API de Gestão Hospitalar
 
-[![CI](https://github.com/JorgeBublitz/Sustema_NodeJs/actions/workflows/ci.yml/badge.svg)](https://github.com/JorgeBublitz/Sustema_NodeJs/actions/workflows/ci.yml)
+[![CI](https://github.com/JorgeBublitz/sustema-hospital-api/actions/workflows/ci.yml/badge.svg)](https://github.com/JorgeBublitz/sustema-hospital-api/actions/workflows/ci.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?logo=postgresql&logoColor=white)
@@ -82,7 +82,7 @@ curl -X POST http://localhost:3000/api/appointment \
 **Pré-requisitos:** Node.js 20 ou superior e um PostgreSQL acessível.
 
 ```bash
-git clone https://github.com/JorgeBublitz/Sustema_NodeJs.git
+git clone https://github.com/JorgeBublitz/sustema-hospital-api.git
 cd Sustema_NodeJs
 npm install                  # também gera o Prisma Client em src/generated
 cp .env.example .env         # preencha DATABASE_URL e JWT_SECRET
@@ -120,3 +120,11 @@ src/
 ## Licença
 
 MIT
+
+## Execução com Docker Compose
+
+Sobe a API e o PostgreSQL 17 com migrations automáticas em um único comando:
+
+```bash
+docker compose up --build
+```
