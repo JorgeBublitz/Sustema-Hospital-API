@@ -38,10 +38,18 @@ export async function authenticate(
   const token = header.slice(7).trim();
 
   try {
-    const payload = jwt.verify(token, env.jwtSecret) as { sub: string; role: Role };
+    const payload = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] }) as {
+      sub: string;
+      role: Role;
+    };
+    const userId = Number(payload.sub);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(401).json({ message: "Token inválido." });
+      return;
+    }
 
     const user = await prisma.user.findUnique({
-      where: { id: Number(payload.sub) },
+      where: { id: userId },
       select: { id: true, name: true, email: true, role: true },
     });
 

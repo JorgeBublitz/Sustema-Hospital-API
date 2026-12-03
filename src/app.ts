@@ -11,8 +11,14 @@ const app: Application = express();
 
 // Segurança e parsing
 app.use(helmet());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+
+// Evita cache de respostas da API (dados sensíveis / tokens)
+app.use("/api", (_req: Request, res: Response, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 // CORS configurável via variável de ambiente
 const allowedOrigins = env.corsOrigin.split(",").map((origin) => origin.trim());
@@ -34,6 +40,17 @@ const globalLimiter = rateLimit({
   skip: () => env.nodeEnv === "test",
 });
 app.use("/api", globalLimiter);
+
+// Rate limiting estrito para autenticação
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Muitas tentativas de login. Aguarde um minuto." },
+  skip: () => env.nodeEnv === "test",
+});
+app.use("/api/auth/login", authLimiter);
 
 // Health check
 app.get("/health", (_req: Request, res: Response) => {

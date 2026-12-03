@@ -25,7 +25,10 @@ export function errorHandler(err: ErrorLike, req: Request, res: Response, next: 
     return next(err);
   }
 
-  // JSON malformado no corpo da requisição
+  // JSON malformado ou payload acima do limite
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Payload excede o limite permitido." });
+  }
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "JSON inválido no corpo da requisição." });
   }
