@@ -1,130 +1,131 @@
-# Sustema: API de Gestão Hospitalar
+<div align="center">
+
+# Sustema Hospital API
+
+**API REST para gestão hospitalar com controle de acesso por papéis (RBAC), Prisma ORM, PostgreSQL e documentação OpenAPI/Swagger.**
 
 [![CI](https://github.com/JorgeBublitz/sustema-hospital-api/actions/workflows/ci.yml/badge.svg)](https://github.com/JorgeBublitz/sustema-hospital-api/actions/workflows/ci.yml)
-![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?logo=postgresql&logoColor=white)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?style=flat-square&logo=node.js&logoColor=white)](https://expressjs.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=flat-square&logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Zod](https://img.shields.io/badge/Zod-4-3E67B1?style=flat-square&logo=zod&logoColor=white)](https://zod.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-3-6E9F18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 
-API REST para a rotina de um hospital: usuários com papéis diferentes (administração, recepção, médicos e enfermagem), cadastro de pacientes e agendamento de consultas e cirurgias com equipes de vários profissionais.
+[Visão Geral](#visão-geral) · [Funcionalidades](#funcionalidades) · [Arquitetura](#arquitetura) · [Endpoints](#principais-endpoints) · [Segurança](#segurança--qualidade) · [Como Rodar](#como-rodar)
 
-## Destaques técnicos
+</div>
 
-- **Controle de acesso por papel (RBAC)** com quatro perfis: `ADMIN`, `SECRETARY`, `DOCTOR` e `NURSE`.
-- **Modelagem relacional com 8 tabelas**, incluindo tabelas de junção para agendamentos com vários médicos e enfermeiros, e validação de CRM e COREN únicos por estado.
-- **Criação de usuário em transação**: o usuário e o perfil profissional dele (médico, enfermeiro ou secretária) são criados juntos. Quando o papel muda, o perfil antigo é substituído na mesma transação.
-- **Factory de controllers CRUD** genérica, compartilhada por seis recursos.
-- **Validação com Zod**, e-mails normalizados e senhas com bcrypt que nunca aparecem nas respostas.
-- **Tratamento global de erros**: duplicidade retorna `409`, registro inexistente `404`, referência inválida `400` e JSON malformado `400`.
-- **TypeScript em modo `strict`**, ESLint e **testes de integração** (Vitest + Supertest) contra PostgreSQL real no **GitHub Actions**.
+---
 
-## Stack
+## Visão Geral
 
-| Camada | Tecnologias |
-| --- | --- |
-| Runtime e linguagem | Node.js, TypeScript |
-| Framework | Express 5 |
-| Banco de dados | PostgreSQL com Prisma ORM |
-| Validação | Zod |
-| Segurança | JWT, bcrypt, Helmet, express-rate-limit, CORS |
-| Qualidade | Vitest, Supertest, ESLint, GitHub Actions |
+A **Sustema Hospital API** é uma API REST construída com Node.js, Express 5, TypeScript, Prisma e PostgreSQL para gerenciar a operação de um hospital: usuários, médicos, enfermeiros, secretários, pacientes e agendamentos clínicos, com autenticação JWT, autorização granular por perfil (`ADMIN`, `SECRETARY`, `DOCTOR`, `NURSE`) e documentação interativa via Swagger UI.
 
-## Modelo de dados
+## Funcionalidades
+
+- **Autenticação e Perfil:** login com JWT (`POST /api/auth/login`) e consulta do usuário autenticado com seus vínculos profissionais (`GET /api/auth/me`).
+- **Controle de Acesso por Papéis (RBAC):**
+  - `ADMIN`: gestão completa de usuários, médicos, enfermeiros, secretários, pacientes e agendamentos.
+  - `SECRETARY`: leitura de equipes e escrita em pacientes e agendamentos.
+  - `DOCTOR` e `NURSE`: leitura autenticada dos recursos hospitalares.
+- **Domínio Hospitalar Modelado em PostgreSQL:** registros únicos de CRM/UF para médicos, COREN/UF e nível profissional para enfermeiros, CPF/e-mail/telefone para pacientes, departamentos (`EMERGENCY`, `SURGERY`, `ICU`, `WARD`) e relacionamentos N:N entre agendamentos, médicos e enfermeiros.
+- **Documentação OpenAPI:** especificação modular em YAML servida em `/api-docs` com Swagger UI.
+- **Seed e Graceful Shutdown:** script de seed para popular o banco e encerramento limpo da conexão HTTP e do Prisma em `SIGINT`/`SIGTERM`.
+
+## Arquitetura
 
 ```mermaid
-erDiagram
-    USER ||--o| DOCTOR : "é"
-    USER ||--o| NURSE : "é"
-    USER ||--o| SECRETARY : "é"
-    PATIENT ||--o{ APPOINTMENT : tem
-    SECRETARY ||--o{ APPOINTMENT : agenda
-    APPOINTMENT ||--o{ APPOINTMENT_DOCTOR : ""
-    DOCTOR ||--o{ APPOINTMENT_DOCTOR : ""
-    APPOINTMENT ||--o{ APPOINTMENT_NURSE : ""
-    NURSE ||--o{ APPOINTMENT_NURSE : ""
+flowchart LR
+    Client["Cliente HTTP / Swagger UI"] --> App["Express 5\nHelmet · RateLimit · CORS · no-store"]
+    App --> Routes["Routes (/api)\nauthenticate · authorize · validate (Zod)"]
+    Routes --> Controllers["Controllers\n(CRUD + Auth)"]
+    Controllers --> Services["Services\n(Regras de Negócio + Sanitize)"]
+    Services --> Prisma["Prisma ORM"]
+    Prisma --> DB[("PostgreSQL")]
 ```
 
-## Endpoints e permissões
-
-Todas as rotas ficam sob `/api` e exigem `Authorization: Bearer <token>`, exceto o login. Cada recurso tem `GET /`, `GET /:id`, `POST /`, `PUT /:id` e `DELETE /:id`.
-
-| Recurso | Leitura | Escrita |
-| --- | --- | --- |
-| `POST /auth/login` · `GET /auth/me` | pública / autenticado | |
-| `/user` | ADMIN | ADMIN |
-| `/doctor` · `/nurse` · `/secretary` | autenticado | ADMIN |
-| `/pacient` | autenticado | ADMIN, SECRETARY |
-| `/appointment` | autenticado | ADMIN, SECRETARY |
-
-Exemplo: criar um médico com os dados do CRM.
-
-```bash
-curl -X POST http://localhost:3000/api/user \
-  -H "Authorization: Bearer <token de ADMIN>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Dr. Gregory", "age": 45, "gender": "MALE",
-    "email": "gregory@hospital.com", "password": "senha123", "role": "DOCTOR",
-    "doctorData": { "crmNumber": "12345", "crmState": "PB", "specialty": "Cardiologia", "department": "SURGERY" }
-  }'
+```text
+sustema-hospital-api/
+├── .github/workflows/ci.yml      # Pipeline CI (Postgres 16, migrate diff, typecheck, lint, test, build)
+├── prisma/
+│   ├── schema.prisma             # Modelos User, Doctor, Nurse, Secretary, Patient, Appointment
+│   └── migrations/               # Histórico versionado de migrations
+├── src/
+│   ├── config/                   # env.ts e swagger.ts
+│   ├── controllers/              # auth, user, doctor, nurse, secretary, patient, appointment
+│   ├── database/                 # prismaClient.ts
+│   ├── docs/                     # Especificações *.swagger.yaml
+│   ├── middlewares/              # auth.ts (JWT + RBAC), validate.ts (Zod), errorHandler.ts
+│   ├── prisma/                   # seed.ts
+│   ├── routes/                   # indexRoutes.ts e rotas por recurso
+│   ├── schemas/                  # Schemas Zod por entidade e enums
+│   ├── services/                 # Lógica de negócio e acesso ao Prisma
+│   └── utils/                    # http-error.ts, sanitize.util.ts (removePasswordDeep)
+├── tests/                        # Testes de integração (Vitest + Supertest)
+├── Dockerfile
+└── docker-compose.yml            # PostgreSQL 17 + API
 ```
 
-Exemplo: agendar uma cirurgia com dois médicos e um enfermeiro.
+## Principais Endpoints
 
-```bash
-curl -X POST http://localhost:3000/api/appointment \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{ "dateTime": "2026-11-10T09:00:00Z", "patientId": 1, "doctorIds": [1, 2], "nurseIds": [1], "notes": "Cirurgia cardíaca" }'
-```
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Público | Health check da API (`{ "status": "ok" }`) |
+| `GET` | `/api-docs` | Público | Documentação interativa Swagger UI |
+| `POST` | `/api/auth/login` | Público | Autentica usuário e retorna token JWT |
+| `GET` | `/api/auth/me` | Autenticado | Retorna perfil do usuário autenticado |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/user` e `/api/user/:id` | `ADMIN` | CRUD completo de usuários |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/doctor` e `/api/doctor/:id` | Leitura: Autenticado · Escrita: `ADMIN` | CRUD de médicos |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/nurse` e `/api/nurse/:id` | Leitura: Autenticado · Escrita: `ADMIN` | CRUD de enfermeiros |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/secretary` e `/api/secretary/:id` | Leitura: Autenticado · Escrita: `ADMIN` | CRUD de secretários |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/pacient` e `/api/pacient/:id` | Leitura: Autenticado · Escrita: `ADMIN`, `SECRETARY` | CRUD de pacientes |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/appointment` e `/api/appointment/:id` | Leitura: Autenticado · Escrita: `ADMIN`, `SECRETARY` | CRUD de agendamentos |
 
-## Como rodar localmente
+## Segurança & Qualidade
 
-**Pré-requisitos:** Node.js 20 ou superior e um PostgreSQL acessível.
+- **JWT com Algoritmo Restrito (`HS256`):** `jwt.verify` restringe explicitamente `algorithms: ["HS256"]` e confirma a existência do usuário no banco a cada requisição autenticada.
+- **Hash e Sanitização de Senhas:** senhas protegidas com `bcrypt` e removidas das respostas por meio de `removePasswordDeep`. Mensagens genéricas de erro no login evitam enumeração de e-mails.
+- **Rate Limiting em Dois Níveis:** limite global de `100 req / 15 min` em `/api` e limite estrito de `10 req / 1 min` em `/api/auth/login`.
+- **Hardening HTTP:** `helmet()`, limite de payload de `100kb` (`express.json` e `urlencoded`), `Cache-Control: no-store` em `/api` e CORS restrito a `CORS_ORIGIN` em produção.
+- **Validação com Zod v4:** validação de `body` e `params` (`idParamSchema`) via middleware dedicado antes dos controllers.
+- **Testes e CI:** testes de integração com Vitest + Supertest executados no GitHub Actions com PostgreSQL 16, verificação de consistência de migrations (`prisma migrate diff`), `typecheck`, `lint` e `build`.
 
-```bash
-git clone https://github.com/JorgeBublitz/sustema-hospital-api.git
-cd Sustema_NodeJs
-npm install                  # também gera o Prisma Client em src/generated
-cp .env.example .env         # preencha DATABASE_URL e JWT_SECRET
-npx prisma migrate deploy    # cria as tabelas
-npm run seed                 # dados de exemplo
-npm run dev                  # http://localhost:3000/api
-```
+## Como Rodar
 
-O seed cria usuários de todos os papéis com a senha `123456`, por exemplo `admin@example.com`, `doctor1@example.com` e `secretary1@example.com`.
-
-## Scripts
-
-| Comando | O que faz |
-| --- | --- |
-| `npm run dev` | Servidor com recarga automática |
-| `npm test` | Testes de integração (limpa o banco do `DATABASE_URL`; use um banco só para testes) |
-| `npm run lint` / `npm run typecheck` | ESLint e checagem de tipos |
-| `npm run build` / `npm start` | Build de produção e execução |
-| `npm run seed` | Popula o banco com dados de exemplo |
-
-## Estrutura
-
-```
-src/
-├── routes/        # Rotas e permissões por papel
-├── controllers/   # Factory CRUD e controllers de cada recurso
-├── services/      # Regras de negócio e transações
-├── schemas/       # Schemas Zod
-├── middlewares/   # Autenticação, autorização, validação e erros
-├── utils/         # Remoção de senha das respostas e erros HTTP
-├── app.ts         # Configuração do Express
-└── server.ts      # Inicialização do servidor
-```
-
-## Licença
-
-MIT
-
-## Execução com Docker Compose
-
-Sobe a API e o PostgreSQL 17 com migrations automáticas em um único comando:
+### Com Docker Compose (recomendado)
 
 ```bash
 docker compose up --build
 ```
+
+A API sobe em `http://localhost:3000` e o Swagger UI em `http://localhost:3000/api-docs`.
+
+### Execução Local
+
+```bash
+cp .env.example .env
+# Configure DATABASE_URL e JWT_SECRET no arquivo .env
+
+npm install
+npx prisma generate
+npx prisma migrate deploy
+npm run seed   # opcional: popula dados iniciais
+npm run dev
+```
+
+### Scripts úteis
+
+| Comando | Descrição |
+| :--- | :--- |
+| `npm run dev` | Inicia o servidor em desenvolvimento (`nodemon` + `ts-node`) |
+| `npm test` | Executa a suíte de testes (`vitest run`) |
+| `npm run typecheck` | Validação de tipos TypeScript (`tsc --noEmit`) |
+| `npm run lint` | Verificação de lint com ESLint |
+| `npm run build` | Compila o projeto para `dist/` |
+| `npm start` | Executa a build compilada (`node dist/server.js`) |
+| `npm run seed` | Executa o seed do Prisma (`src/prisma/seed.ts`) |
+
+---
+
+Desenvolvido por Jorge Bublitz
