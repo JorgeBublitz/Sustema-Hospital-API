@@ -1,3 +1,5 @@
+﻿<p align="center"><img src="./assets/banner.svg" alt="Sustema Hospital API — Healthcare Backend" width="100%" /></p>
+
 <div align="center">
 
 # Sustema Hospital API
@@ -129,3 +131,4 @@ npm run dev
 ---
 
 Desenvolvido por Jorge Bublitz
+
